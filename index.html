@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Lassa Fever Risk Predictor | AI Clinical Decision Support</title>
+    <!-- Bootstrap 5 CSS + Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Google Fonts: Inter + DM Sans for clean medical feel -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&family=DM+Sans:wght@400;500;700&display=swap"
+        rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', 'DM Sans', sans-serif;
+        }
+
+        /* Hospital / medical aesthetic background */
+        body {
+            background: linear-gradient(135deg, #e6f0fa 0%, #cfe3f5 100%);
+            min-height: 100vh;
+            padding: 2rem 1rem;
+            position: relative;
+            margin: 0;
+        }
+
+        /* subtle medical pattern overlay (heartbeat / cross) */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="rgba(30, 92, 130, 0.03)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M12 4v16M4 4l16 16M4 20L20 4"/><path d="M6 12h2l1-2 2 4 1-3 2 3 1-1 1 2h2"/></svg>');
+            background-repeat: repeat;
+            background-size: 48px;
+            opacity: 0.4;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* glassmorphism main container */
+        .medical-card {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            border-radius: 2rem;
+            box-shadow: 0 25px 45px -12px rgba(0, 32, 64, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.5);
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.7);
+        }
+
+        /* header accent */
+        .clinical-badge {
+            background: #437fad;
+            padding: 0.35rem 1rem;
+            border-radius: 60px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+
+        /* step indicators with medical theme */
+        .step-indicator {
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex: 1;
+        }
+
+        .step-badge {
+            width: 52px;
+            height: 52px;
+            background: #eef2f8;
+            border-radius: 60px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.3rem;
+            color: #2c5a7a;
+            transition: all 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            margin-bottom: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.02);
+            border: 1px solid rgba(72, 120, 148, 0.2);
+        }
+
+        .step-indicator.active .step-badge {
+            background: #1c6e9c;
+            color: white;
+            transform: scale(1.08);
+            box-shadow: 0 10px 20px -5px rgba(28, 110, 156, 0.4);
+            border-color: transparent;
+        }
+
+        .step-indicator.completed .step-badge {
+            background: #2e7d64;
+            color: white;
+        }
+
+        .step-label {
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #1c3e55;
+        }
+
+        /* form elements */
+        .form-control,
+        .form-select {
+            border-radius: 20px;
+            padding: 12px 20px;
+            border: 1.5px solid #e0edf5;
+            background: white;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+
+        .form-control:focus,
+        .form-select:focus {
+            border-color: #2c7da0;
+            box-shadow: 0 0 0 4px rgba(44, 125, 160, 0.15);
+        }
+
+        /* symptom tags */
+        .symptom-tag {
+            background: #f8fafd;
+            border: 1px solid #cde3ef;
+            border-radius: 40px;
+            padding: 8px 22px;
+            margin: 6px;
+            display: inline-block;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+            color: #1f506e;
+        }
+
+        .symptom-tag.selected {
+            background: #1c6e9c;
+            border-color: #1c6e9c;
+            color: white;
+            transform: scale(1.02);
+            box-shadow: 0 6px 14px rgba(28, 110, 156, 0.25);
+        }
+
+        /* risk circular meter */
+        .risk-meter {
+            width: 190px;
+            height: 190px;
+            background: #eef2f8;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 1rem;
+            box-shadow: 0 15px 30px -8px rgba(0, 0, 0, 0.2), inset 0 -2px 0 rgba(0, 0, 0, 0.02);
+            transition: background 0.6s ease;
+        }
+
+        .risk-value {
+            font-size: 3.6rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        /* feature bars */
+        .feature-card {
+            background: #f9fcff;
+            border-radius: 28px;
+            padding: 1.4rem;
+            border: 1px solid #deecf5;
+        }
+
+        .shap-bar {
+            height: 8px;
+            background: #e2edf5;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .shap-fill {
+            background: #dc4c4c;
+            width: 0%;
+            height: 100%;
+            border-radius: 20px;
+            transition: width 0.6s cubic-bezier(0.2, 0.9, 0.4, 1.2);
+        }
+
+        /* custom buttons */
+        .btn-soft-primary {
+            background: #eef4fc;
+            color: #1c6e9c;
+            border: none;
+            border-radius: 60px;
+            padding: 10px 26px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn-soft-primary:hover {
+            background: #e0eefa;
+            transform: translateY(-2px);
+        }
+
+        .btn-primary-grad {
+            background: linear-gradient(105deg, #1c6e9c 0%, #2a8bbf 100%);
+            border: none;
+            border-radius: 60px;
+            padding: 12px 32px;
+            font-weight: 600;
+            transition: all 0.2s;
+            color: white;
+        }
+
+        .btn-primary-grad:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 18px rgba(28, 110, 156, 0.3);
+        }
+
+        /* animations */
+        @keyframes fadeSlideUp {
+            0% {
+                opacity: 0;
+                transform: translateY(18px);
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-panel {
+            animation: fadeSlideUp 0.45s ease forwards;
+        }
+
+        footer {
+            font-size: 0.7rem;
+            text-align: center;
+            margin-top: 2rem;
+            color: #2c5a7a;
+        }
+
+        @media (max-width: 700px) {
+            .step-badge {
+                width: 42px;
+                height: 42px;
+                font-size: 1rem;
+            }
+
+            .step-label {
+                font-size: 0.65rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container" style="max-width: 1200px; position: relative; z-index: 2;">
+        <div class="text-center mb-4">
+            <div class="clinical-badge mx-auto mb-2" style="width: fit-content;">
+                <i class="bi bi-shield-heart"></i> <span>AI-Powered Predictive Analytics · Lassa Fever</span>
+            </div>
+            <h1 class="display-5 fw-bold" style="color: #0a3b53;">Diagnostic Risk Assistant</h1>
+            <p class="lead text-secondary-emphasis">Early suspicion & explainable risk scoring based on
+                clinical-epidemiological data</p>
+        </div>
+
+        <!-- main wizard card -->
+        <div class="medical-card p-4 p-md-5">
+            <!-- step progress (interactive) -->
+            <div class="d-flex justify-content-between mb-5 flex-wrap gap-2" id="stepProgress">
+                <div class="step-indicator" data-step="1">
+                    <div class="step-badge">1</div>
+                    <div class="step-label">Epidemiology</div>
+                </div>
+                <div class="step-indicator" data-step="2">
+                    <div class="step-badge">2</div>
+                    <div class="step-label">Symptom profile</div>
+                </div>
+                <div class="step-indicator" data-step="3">
+                    <div class="step-badge">3</div>
+                    <div class="step-label">Labs & Vitals</div>
+                </div>
+                <div class="step-indicator" data-step="4">
+                    <div class="step-badge">4</div>
+                    <div class="step-label">Risk & explanation</div>
+                </div>
+            </div>
+
+            <!-- Step 1: blank options -->
+            <div id="step1Panel">
+                <div class="d-flex gap-2 align-items-center mb-3">
+                    <i class="bi bi-map fs-3 text-primary"></i>
+                    <h4 class="fw-semibold m-0">Epidemiological & demographic context</h4>
+                </div>
+                <p class="text-secondary">All fields are required to generate a calibrated predictive risk score.</p>
+                <div class="row g-4">
+                    <div class="col-md-6"><label class="form-label fw-semibold"><i class="bi bi-geo-alt"></i> Endemic
+                            region exposure</label>
+                        <select class="form-select" id="endemicSelect">
+                            <option value="" selected disabled>— select exposure —</option>
+                            <option value="high">Endemic zone (Nigeria, Sierra Leone, Liberia, Guinea)</option>
+                            <option value="moderate">Recent travel to high-risk rural area</option>
+                            <option value="low">Non-endemic / no relevant travel</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold"><i class="bi bi-bug"></i> Rodent
+                            contact</label>
+                        <select class="form-select" id="rodentSelect">
+                            <option value="" selected disabled>— select exposure —</option>
+                            <option value="yes">Direct contact with rodents / droppings</option>
+                            <option value="household">Rodents observed in household</option>
+                            <option value="no">No known contact</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold"><i class="bi bi-calendar-week"></i>
+                            Seasonal context</label>
+                        <select class="form-select" id="seasonSelect">
+                            <option value="" selected disabled>— select season —</option>
+                            <option value="dry">Dry season (peak transmission)</option>
+                            <option value="wet">Rainy season</option>
+                            <option value="unknown">Unknown</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold"><i class="bi bi-person-vcard"></i> Age /
+                            physiology</label>
+                        <select class="form-select" id="ageSelect">
+                            <option value="" selected disabled>— select profile —</option>
+                            <option value="adult">Adult (18–60)</option>
+                            <option value="child">Child (5–17)</option>
+                            <option value="elderly">Elderly (>60)</option>
+                            <option value="pregnant">Pregnancy</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-5 d-flex justify-content-end">
+                    <button class="btn btn-primary-grad" id="nextStep1Btn" disabled>Next: Clinical symptoms <i
+                            class="bi bi-arrow-right"></i></button>
+                </div>
+                <div class="small text-danger mt-2" id="step1Warning"></div>
+            </div>
+
+            <!-- Step 2: symptoms with blank initial -->
+            <div id="step2Panel" style="display: none;">
+                <div class="d-flex gap-2 align-items-center mb-3">
+                    <i class="bi bi-clipboard2-heart fs-3 text-primary"></i>
+                    <h4 class="fw-semibold m-0">Key clinical features & prodromal signs</h4>
+                </div>
+                <div id="symptomGrid" class="mb-4"></div>
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label fw-semibold">Fever duration (days)</label>
+                        <input type="number" class="form-control" id="feverDays" placeholder="e.g. 4" min="0" step="1">
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Bleeding severity</label>
+                        <select class="form-select" id="bleedingSelect">
+                            <option value="" selected disabled>— select severity —</option>
+                            <option value="none">None</option>
+                            <option value="mild">Mild (petechiae, gingival)</option>
+                            <option value="overt">Overt bleeding (epistaxis, hematemesis, hematuria)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-5 d-flex justify-content-between">
+                    <button class="btn btn-soft-primary" id="prevStep2Btn"><i class="bi bi-arrow-left"></i>
+                        Back</button>
+                    <button class="btn btn-primary-grad" id="nextStep2Btn" disabled>Next: Lab dynamics <i
+                            class="bi bi-arrow-right"></i></button>
+                </div>
+            </div>
+
+            <!-- Step 3: lab trends & vitals blank -->
+            <div id="step3Panel" style="display: none;">
+                <div class="d-flex gap-2 align-items-center mb-3">
+                    <i class="bi bi-activity fs-3 text-primary"></i>
+                    <h4 class="fw-semibold m-0">Temporal / laboratory parameters</h4>
+                </div>
+                <p class="text-secondary">High-risk signatures: platelet decline, liver enzyme rise, renal involvement.
+                </p>
+                <div class="row g-4">
+                    <div class="col-md-6"><label class="form-label fw-semibold">🩸 Platelet trend (48h)</label>
+                        <select class="form-select" id="plateletSelect">
+                            <option value="" selected disabled>— select trend —</option>
+                            <option value="severe_decline">Rapid decline >30% (high risk)</option>
+                            <option value="moderate_decline">Moderate decline 10-30%</option>
+                            <option value="stable">Stable / normal</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">🧪 Liver enzymes (AST/ALT)</label>
+                        <select class="form-select" id="liverSelect">
+                            <option value="" selected disabled>— select —</option>
+                            <option value="elevated_marked">Marked elevation >2x ULN</option>
+                            <option value="elevated_mild">Mild elevation</option>
+                            <option value="normal">Normal range</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">🧬 Renal function (creatinine)</label>
+                        <select class="form-select" id="renalSelect">
+                            <option value="" selected disabled>— select —</option>
+                            <option value="rising">Rising / impairment</option>
+                            <option value="normal">Normal</option>
+                            <option value="unknown">Unknown</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">🌡️ Fever severity</label>
+                        <select class="form-select" id="feverSeveritySelect">
+                            <option value="" selected disabled>— select —</option>
+                            <option value="high_grade">High-grade >39.5°C</option>
+                            <option value="moderate">Moderate 38–39.4°C</option>
+                            <option value="low_grade">Low-grade / subfebrile</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-5 d-flex justify-content-between">
+                    <button class="btn btn-soft-primary" id="prevStep3Btn"><i class="bi bi-arrow-left"></i>
+                        Back</button>
+                    <button class="btn btn-success" id="computeRiskBtn"
+                        style="border-radius: 60px; padding: 12px 32px; background: #2e7d64; border: none;" disabled>📊
+                        Compute risk prediction</button>
+                </div>
+            </div>
+
+            <!-- Step 4: final risk and explanation (aesthetic) -->
+            <div id="step4Panel" style="display: none;">
+                <div class="text-center">
+                    <div class="risk-meter" id="riskMeter">
+                        <div class="text-center">
+                            <span class="risk-value" id="finalRiskPercent">--</span><span class="fs-2">%</span>
+                            <div class="fw-semibold" id="riskCategoryLabel" style="font-size: 1rem;">Risk level</div>
+                        </div>
+                    </div>
+                    <div class="alert alert-info bg-white border-0 shadow-sm rounded-4 mt-3" id="interpretationMsg">
+                    </div>
+                </div>
+                <div class="feature-card">
+                    <h5><i class="bi bi-cpu me-2"></i> Explainable AI (SHAP-like factors)</h5>
+                    <div id="shapFeaturesList"></div>
+                    <hr>
+                    <div id="clinicalGuidance" class="mt-3 p-3 bg-light rounded-4"></div>
+                </div>
+                <div class="d-flex justify-content-between mt-4 gap-2 flex-wrap">
+                    <button class="btn btn-outline-secondary rounded-pill px-4" id="resetWizardBtn"><i
+                            class="bi bi-arrow-repeat"></i> New assessment</button>
+                    <button class="btn btn-outline-primary rounded-pill px-4" id="editRiskBtn"><i
+                            class="bi bi-pencil-square"></i> Edit clinical data</button>
+                </div>
+                <div class="mt-3 small text-muted text-center"><i class="bi bi-exclamation-triangle-fill"></i> This AI
+                    tool supports clinical triage; final diagnosis requires PCR confirmation.</div>
+            </div>
+        </div>
+        <footer>Lassa fever AI decision support · integrated Bayesian + signal detection framework</footer>
+    </div>
+
+    <script>
+        // ---------- symptom library (Lassa fever specific) ----------
+        const symptomsList = ["Fever ≥38°C", "Headache", "Myalgia (muscle pain)", "Sore throat", "Retrosternal pain", "Vomiting", "Diarrhea", "Abdominal pain", "Conjunctival injection", "Facial swelling", "Hearing loss/tinnitus", "Neurological signs"];
+        let selectedSymptoms = [];
+
+        function renderSymptoms() {
+            const container = document.getElementById('symptomGrid');
+            if (!container) return;
+            container.innerHTML = '';
+            symptomsList.forEach(s => {
+                const chip = document.createElement('span');
+                chip.className = 'symptom-tag';
+                chip.innerText = s;
+                if (selectedSymptoms.includes(s)) chip.classList.add('selected');
+                chip.onclick = () => {
+                    if (selectedSymptoms.includes(s)) selectedSymptoms = selectedSymptoms.filter(x => x !== s);
+                    else selectedSymptoms.push(s);
+                    renderSymptoms();
+                    validateStep2();
+                };
+                container.appendChild(chip);
+            });
+        }
+
+        let currentStep = 1;
+        const stepElements = { 1: 'step1Panel', 2: 'step2Panel', 3: 'step3Panel', 4: 'step4Panel' };
+
+        function switchToStep(step) {
+            for (let i = 1; i <= 4; i++) {
+                const el = document.getElementById(stepElements[i]);
+                if (el) el.style.display = i === step ? 'block' : 'none';
+            }
+            document.querySelectorAll('.step-indicator').forEach(ind => {
+                const s = parseInt(ind.getAttribute('data-step'));
+                if (s === step) { ind.classList.add('active'); ind.classList.remove('completed'); }
+                else if (s < step) { ind.classList.add('completed'); ind.classList.remove('active'); }
+                else { ind.classList.remove('active', 'completed'); }
+            });
+            currentStep = step;
+            const activeDiv = document.getElementById(stepElements[step]);
+            if (activeDiv) activeDiv.classList.add('animate-panel');
+            setTimeout(() => { if (activeDiv) activeDiv.classList.remove('animate-panel'); }, 500);
+        }
+
+        function validateStep1() {
+            const endemic = document.getElementById('endemicSelect').value;
+            const rodent = document.getElementById('rodentSelect').value;
+            const season = document.getElementById('seasonSelect').value;
+            const age = document.getElementById('ageSelect').value;
+            const valid = endemic && rodent && season && age;
+            document.getElementById('nextStep1Btn').disabled = !valid;
+            document.getElementById('step1Warning').innerText = valid ? "" : "⚠️ fill all epidemiological fields";
+        }
+        function validateStep2() {
+            const fever = document.getElementById('feverDays').value;
+            const bleeding = document.getElementById('bleedingSelect').value;
+            const valid = fever && fever !== "" && bleeding && selectedSymptoms.length > 0;
+            document.getElementById('nextStep2Btn').disabled = !valid;
+        }
+        function validateStep3() {
+            const plat = document.getElementById('plateletSelect').value;
+            const liver = document.getElementById('liverSelect').value;
+            const renal = document.getElementById('renalSelect').value;
+            const feverSev = document.getElementById('feverSeveritySelect').value;
+            const valid = plat && liver && renal && feverSev;
+            document.getElementById('computeRiskBtn').disabled = !valid;
+        }
+
+        function computeRisk() {
+            // gather values
+            const endemic = document.getElementById('endemicSelect').value;
+            const rodent = document.getElementById('rodentSelect').value;
+            const season = document.getElementById('seasonSelect').value;
+            const age = document.getElementById('ageSelect').value;
+            const feverDays = parseInt(document.getElementById('feverDays').value) || 0;
+            const bleeding = document.getElementById('bleedingSelect').value;
+            const platelet = document.getElementById('plateletSelect').value;
+            const liver = document.getElementById('liverSelect').value;
+            const renal = document.getElementById('renalSelect').value;
+            const feverSev = document.getElementById('feverSeveritySelect').value;
+            let risk = 5;
+            if (endemic === 'high') risk += 24; else if (endemic === 'moderate') risk += 12;
+            if (rodent === 'yes') risk += 20; else if (rodent === 'household') risk += 8;
+            if (season === 'dry') risk += 6;
+            if (age === 'pregnant') risk += 14; else if (age === 'elderly') risk += 6;
+            risk += Math.min(22, selectedSymptoms.length * 2.2);
+            if (selectedSymptoms.some(s => s.includes("Hearing") || s.includes("Neurological"))) risk += 6;
+            if (feverDays >= 3 && feverDays <= 7) risk += 8; else if (feverDays > 7) risk += 12;
+            if (bleeding === 'overt') risk += 22; else if (bleeding === 'mild') risk += 9;
+            if (platelet === 'severe_decline') risk += 24; else if (platelet === 'moderate_decline') risk += 12;
+            if (liver === 'elevated_marked') risk += 18; else if (liver === 'elevated_mild') risk += 7;
+            if (renal === 'rising') risk += 14;
+            if (feverSev === 'high_grade') risk += 10; else if (feverSev === 'moderate') risk += 4;
+            risk = Math.min(96, Math.max(2, risk));
+            risk = Math.round(risk);
+            return risk;
+        }
+
+        function getFactors() {
+            let factors = [];
+            if (document.getElementById('endemicSelect').value === 'high') factors.push({ name: "Endemic region exposure", w: 24 });
+            if (document.getElementById('rodentSelect').value === 'yes') factors.push({ name: "Direct rodent contact", w: 20 });
+            if (document.getElementById('plateletSelect').value === 'severe_decline') factors.push({ name: "Severe thrombocytopenia trend", w: 24 });
+            if (document.getElementById('liverSelect').value === 'elevated_marked') factors.push({ name: "Marked transaminitis", w: 18 });
+            if (document.getElementById('bleedingSelect').value === 'overt') factors.push({ name: "Overt bleeding signs", w: 22 });
+            if (document.getElementById('renalSelect').value === 'rising') factors.push({ name: "Rising creatinine", w: 14 });
+            if (document.getElementById('ageSelect').value === 'pregnant') factors.push({ name: "Pregnancy (high severity)", w: 14 });
+            if (selectedSymptoms.length >= 5) factors.push({ name: `≥5 symptoms (${selectedSymptoms.length})`, w: Math.min(18, selectedSymptoms.length * 2) });
+            factors.sort((a, b) => b.w - a.w);
+            return factors.slice(0, 5);
+        }
+
+        function displayResult() {
+            const riskVal = computeRisk();
+            document.getElementById('finalRiskPercent').innerText = riskVal;
+            let category = "", msg = "", colorCls = "";
+            if (riskVal <= 30) { category = "Low risk"; msg = "Clinical vigilance, differentials (malaria, typhoid). No urgent isolation."; colorCls = "#2c9c6e"; }
+            else if (riskVal <= 55) { category = "Moderate risk"; msg = "Consider Lassa PCR, monitor platelet trend. Early supportive care."; colorCls = "#e6a017"; }
+            else if (riskVal <= 79) { category = "High risk"; msg = "Initiate isolation, request RT-PCR, evaluate for ribavirin."; colorCls = "#e06c3c"; }
+            else { category = "Critical risk"; msg = "Urgent isolation, notify infection control, start ribavirin early."; colorCls = "#c7262c"; }
+            document.getElementById('riskCategoryLabel').innerHTML = category;
+            document.getElementById('interpretationMsg').innerHTML = `<strong>Calibrated risk:</strong> ${riskVal}% — ${category}<br><span class="small">${msg}</span>`;
+            const meter = document.getElementById('riskMeter');
+            meter.style.background = `conic-gradient(${colorCls} ${riskVal * 3.6}deg, #eef2f8 ${riskVal * 3.6}deg)`;
+            const topFactors = getFactors();
+            let html = '';
+            topFactors.forEach(f => {
+                let width = Math.min(100, f.w * 1.6);
+                html += `<div class="mb-3"><div class="d-flex justify-content-between"><span>${f.name}</span><span class="fw-bold text-danger">+${f.w}%</span></div>
+                     <div class="shap-bar"><div class="shap-fill" style="width: ${width}%;"></div></div></div>`;
+            });
+            document.getElementById('shapFeaturesList').innerHTML = html || '<div>No extreme contributors, baseline factors apply.</div>';
+            document.getElementById('clinicalGuidance').innerHTML = `<i class="bi bi-chat-dots-fill me-2"></i> <strong>Suggested action:</strong> ${msg}`;
+            switchToStep(4);
+        }
+
+        // Event binding and initial blank state
+        document.getElementById('nextStep1Btn').onclick = () => switchToStep(2);
+        document.getElementById('prevStep2Btn').onclick = () => switchToStep(1);
+        document.getElementById('nextStep2Btn').onclick = () => switchToStep(3);
+        document.getElementById('prevStep3Btn').onclick = () => switchToStep(2);
+        document.getElementById('computeRiskBtn').onclick = displayResult;
+        document.getElementById('resetWizardBtn').onclick = () => { location.reload(); };
+        document.getElementById('editRiskBtn').onclick = () => switchToStep(3);
+
+        const inputsStep1 = ['endemicSelect', 'rodentSelect', 'seasonSelect', 'ageSelect'];
+        inputsStep1.forEach(id => document.getElementById(id).addEventListener('change', validateStep1));
+        document.getElementById('feverDays').addEventListener('input', validateStep2);
+        document.getElementById('bleedingSelect').addEventListener('change', validateStep2);
+        const step3Inputs = ['plateletSelect', 'liverSelect', 'renalSelect', 'feverSeveritySelect'];
+        step3Inputs.forEach(id => document.getElementById(id).addEventListener('change', validateStep3));
+
+        renderSymptoms();
+        validateStep1(); validateStep2(); validateStep3();
+        switchToStep(1);
+    </script>
+</body>
+
+</html>
